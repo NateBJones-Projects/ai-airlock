@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    />
+    <meta
+      name="description"
+      content="Create a locally sanitized working copy before using a document with AI."
+    />
+    <title>AI Airlock</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app" id="app" data-stage="input">
+      <header class="topbar">
+        <div class="brand" aria-label="AI Airlock">
+          <span class="brand-mark" aria-hidden="true">
+            <span></span>
+          </span>
+          <span class="brand-name">AI Airlock</span>
+          <span class="brand-edition">Local model</span>
+        </div>
+
+        <div class="topbar-actions">
+          <div class="local-state" aria-label="Processing location">
+            <span class="local-state-dot" aria-hidden="true"></span>
+            <span>On this device</span>
+          </div>
+          <span class="version" id="versionLabel">v0.1</span>
+          <button class="quiet-button" id="resetButton" type="button">
+            Start over
+            <kbd>Esc</kbd>
+          </button>
+        </div>
+      </header>
+
+      <div class="app-body">
+        <aside class="rail" aria-label="Sanitization progress">
+          <div class="pressure-seal" aria-hidden="true">
+            <span class="pressure-seal-ring pressure-seal-ring-outer"></span>
+            <span class="pressure-seal-ring pressure-seal-ring-middle"></span>
+            <span class="pressure-seal-ring pressure-seal-ring-inner"></span>
+            <span class="pressure-seal-seam"></span>
+            <span class="pressure-seal-core" id="sealStep">01</span>
+            <span class="pressure-seal-port pressure-seal-port-a"></span>
+            <span class="pressure-seal-port pressure-seal-port-b"></span>
+          </div>
+
+          <div class="rail-heading">
+            <p class="eyebrow" id="railProgress">Step 1 of 4</p>
+            <h2 id="railTitle">Add your file</h2>
+            <p id="railDescription">Choose a document or paste text.</p>
+          </div>
+
+          <nav class="step-nav" aria-label="Job steps">
+            <ol>
+              <li class="step-item is-active" data-step="input">
+                <span class="step-number">01</span>
+                <span class="step-copy">
+                  <strong>Input</strong>
+                  <small>Choose a file or paste text</small>
+                </span>
+              </li>
+              <li class="step-item" data-step="scan">
+                <span class="step-number">02</span>
+                <span class="step-copy">
+                  <strong>Scan</strong>
+                  <small>Look for private details</small>
+                </span>
+              </li>
+              <li class="step-item" data-step="review">
+                <span class="step-number">03</span>
+                <span class="step-copy">
+                  <strong>Review</strong>
+                  <small>Check anything uncertain</small>
+                </span>
+              </li>
+              <li class="step-item" data-step="export">
+                <span class="step-number">04</span>
+                <span class="step-copy">
+                  <strong>Export</strong>
+                  <small>Save a new clean copy</small>
+                </span>
+              </li>
+            </ol>
+          </nav>
+
+          <div class="rail-footnote">
+            <span class="rail-footnote-mark" aria-hidden="true">A</span>
+            <p>
+              Your original stays unchanged. Airlock only saves a new copy
+              after its final check passes.
+            </p>
+          </div>
+        </aside>
+
+        <main class="workspace" id="workspace" tabindex="-1">
+          <p class="sr-only" id="liveStatus" aria-live="polite"></p>
+
+          <section class="stage" id="inputStage" aria-labelledby="inputTitle">
+            <div class="stage-heading">
+              <div>
+                <p class="eyebrow">Step 1 of 4 <span>· Add</span></p>
+                <h1 id="inputTitle">Make a clean copy before using AI.</h1>
+                <p class="stage-lede">
+                  Choose one document. Airlock uses local rules and a bundled
+                  model to find sensitive details and context, then makes a new copy. Review
+                  that copy before sharing it. Your original stays as it is.
+                </p>
+              </div>
+              <span class="status-stamp status-stamp-neutral">Not started</span>
+            </div>
+
+            <div class="mode-tabs" role="tablist" aria-label="Input method">
+              <button
+                class="mode-tab is-active"
+                id="fileTab"
+                type="button"
+                role="tab"
+                aria-selected="true"
+                aria-controls="filePanel"
+              >
+                Drop a file
+              </button>
+              <button
+                class="mode-tab"
+                id="pasteTab"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                aria-controls="pastePanel"
+                tabindex="-1"
+              >
+                Paste text
+              </button>
+            </div>
+
+            <div
+              class="input-panel"
+              id="filePanel"
+              role="tabpanel"
+              aria-labelledby="fileTab"
+            >
+              <button class="drop-zone" id="dropZone" type="button">
+                <span class="drop-seal" aria-hidden="true">
+                  <span></span>
+                </span>
+                <span class="drop-copy">
+                  <strong>Choose a document</strong>
+                  <span>or drop one here</span>
+                </span>
+                <span class="drop-action">Choose a file</span>
+              </button>
+              <details class="protected-terms file-protected-terms">
+                <summary>
+                  <span>Any customer or project names to hide?</span>
+                  <small>Optional</small>
+                </summary>
+                <div class="protected-terms-body">
+                  <label for="fileProtectedTerms">
+                    Add names or internal code words Airlock may not recognize
+                  </label>
+                  <p>
+                    Add these before choosing the file. They stay on this
+                    computer and are forgotten when this job ends.
+                  </p>
+                  <textarea
+                    id="fileProtectedTerms"
+                    rows="3"
+                    spellcheck="false"
+                    autocomplete="off"
+                    placeholder="One term per line"
+                  ></textarea>
+                </div>
+              </details>
+              <details class="file-help">
+                <summary>Works with Word (.docx), text (.txt), and Markdown (.md)</summary>
+                <p>
+                  If a file has images, charts, a password, macros, or anything
+                  Airlock cannot check, it stops without making a copy.
+                </p>
+              </details>
+            </div>
+
+            <div
+              class="input-panel"
+              id="pastePanel"
+              role="tabpanel"
+              aria-labelledby="pasteTab"
+              hidden
+            >
+              <div class="paste-field">
+                <div class="field-heading">
+                  <label for="pasteInput">Text to clean</label>
+                  <span id="pasteCount">0 characters</span>
+                </div>
+                <textarea
+                  id="pasteInput"
+                  rows="9"
+                  spellcheck="false"
+                  autocomplete="off"
+                  placeholder="Paste the text you plan to use with AI…"
+                ></textarea>
+              </div>
+
+              <details class="protected-terms">
+                <summary>
+                  <span>Anything else Airlock should hide?</span>
+                  <small>Optional</small>
+                </summary>
+                <div class="protected-terms-body">
+                  <label for="protectedTerms">
+                    Add customer names, project names, or internal code words
+                  </label>
+                  <p>
+                    Add terms the scanner may not recognize. They stay on this
+                    computer and are forgotten when this job ends.
+                  </p>
+                  <textarea
+                    id="protectedTerms"
+                    rows="3"
+                    spellcheck="false"
+                    autocomplete="off"
+                    placeholder="One term per line"
+                  ></textarea>
+                </div>
+              </details>
+
+              <div class="stage-actions stage-actions-right">
+                <button
+                  class="primary-button"
+                  id="scanPasteButton"
+                  type="button"
+                  disabled
+                >
+                  Scan pasted text
+                  <span aria-hidden="true">→</span>
+                </button>
+              </div>
+            </div>
+
+            <details class="trust-details">
+              <summary>What happens to my file?</summary>
+              <div class="privacy-rule" aria-label="How Airlock handles your file">
+                <div>
+                  <span class="rule-index">01</span>
+                  <p><strong>It stays here.</strong> The bundled model runs locally. Airlock does not upload your file.</p>
+                </div>
+                <div>
+                  <span class="rule-index">02</span>
+                  <p><strong>The original stays.</strong> Airlock makes a new copy.</p>
+                </div>
+                <div>
+                  <span class="rule-index">03</span>
+                  <p><strong>The note stays clean.</strong> Removed details are not repeated.</p>
+                </div>
+              </div>
+            </details>
+          </section>
+
+          <section
+            class="stage"
+            id="scanStage"
+            aria-labelledby="scanTitle"
+            hidden
+          >
+            <div class="stage-heading">
+              <div>
+                <p class="eyebrow">Step 2 of 4 <span>· Scan</span></p>
+                <h1 id="scanTitle">Checking your document.</h1>
+                <p class="stage-lede" id="scanLede">
+                  Looking for private details and checking every part this
+                  version understands. Nothing is being uploaded.
+                </p>
+              </div>
+              <span class="status-stamp" id="scanStatus">Scanning</span>
+            </div>
+
+            <div class="scan-running" id="scanRunning">
+              <div class="scan-chamber" aria-hidden="true">
+                <span class="scan-chamber-ring scan-chamber-outer"></span>
+                <span class="scan-chamber-ring scan-chamber-middle"></span>
+                <span class="scan-chamber-ring scan-chamber-inner"></span>
+                <span class="scan-chamber-seam"></span>
+                <span class="scan-chamber-core"></span>
+              </div>
+              <div class="scan-running-copy">
+                <p class="status-line" id="scanProgressLabel">PREPARING LOCAL SCAN</p>
+                <p id="scanProgressCopy">
+                  If any part cannot be checked, Airlock stops and tells you.
+                  Your original will not be changed.
+                </p>
+              </div>
+            </div>
+
+            <div class="scan-result" id="scanResult" hidden>
+              <div class="result-banner">
+                <div>
+                  <span class="result-kicker" id="resultKicker">Scan complete</span>
+                  <h2 id="resultTitle">See what Airlock found.</h2>
+                </div>
+                <div class="result-total">
+                  <strong id="findingTotal">0</strong>
+                  <span>items found</span>
+                </div>
+              </div>
+
+              <dl class="finding-counts" id="findingCounts"></dl>
+
+              <div class="coverage-line">
+                <span class="coverage-mark" aria-hidden="true">✓</span>
+                <div>
+                  <strong id="coverageTitle">File check complete</strong>
+                  <p id="coverageCopy">
+                    Airlock will check the new copy again before saving it.
+                  </p>
+                </div>
+              </div>
+
+              <div class="stage-actions">
+                <button class="secondary-button" id="scanAgainButton" type="button">
+                  Start over
+                </button>
+                <button class="primary-button" id="continueReviewButton" type="button">
+                  Review these items
+                  <span aria-hidden="true">→</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="blocked-result" id="blockedResult" hidden>
+              <span class="blocked-mark" aria-hidden="true">!</span>
+              <div>
+                <p class="status-line status-line-red">STOPPED · NOTHING SAVED</p>
+                <h2 id="blockedTitle">This material could not be fully inspected.</h2>
+                <p id="blockedCopy">
+                  Airlock stopped because it could not verify every required
+                  surface.
+                </p>
+                <button class="secondary-button" id="blockedResetButton" type="button">
+                  Try another file
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section
+            class="stage"
+            id="reviewStage"
+            aria-labelledby="reviewTitle"
+            hidden
+          >
+            <div class="stage-heading review-heading">
+              <div>
+                <p class="eyebrow">Step 3 of 4 <span>· Review</span></p>
+                <h1 id="reviewTitle">Check the items Airlock is unsure about.</h1>
+                <p class="stage-lede" id="reviewLede">
+                  The safest choice is already selected: hide each item. Leave
+                  something visible only if you are sure it can be shared.
+                </p>
+              </div>
+              <span class="status-stamp status-stamp-amber" id="reviewStatus">
+                Review required
+              </span>
+            </div>
+
+            <div class="decision-summary" aria-live="polite">
+              <div>
+                <span>Will hide</span>
+                <strong id="replaceCount">0</strong>
+              </div>
+              <div>
+                <span>Will stay visible</span>
+                <strong id="keepCount">0</strong>
+              </div>
+              <p id="reviewSummaryCopy">
+                Safest choice: hide every item Airlock found.
+              </p>
+            </div>
+
+            <div class="review-group" id="reviewRequiredGroup">
+              <div class="review-group-heading">
+                <h2>Choose what to do</h2>
+                <p>Hide is selected for you.</p>
+              </div>
+              <div class="findings-list" id="findingsList"></div>
+            </div>
+
+            <details class="automatic-findings" id="automaticFindings">
+              <summary>
+                <span>Also hidden automatically</span>
+                <strong id="automaticCount">0</strong>
+              </summary>
+              <div class="findings-list" id="automaticFindingsList"></div>
+            </details>
+
+            <p class="empty-review" id="emptyReview" hidden>
+              Airlock did not find any private details in the parts it checked.
+              It will still make and check a separate copy.
+            </p>
+
+            <div class="stage-actions sticky-actions">
+              <button class="secondary-button" id="reviewResetButton" type="button">
+                Start over
+              </button>
+              <button class="primary-button" id="applyReviewButton" type="button">
+                Hide all and continue
+                <span aria-hidden="true">→</span>
+              </button>
+            </div>
+          </section>
+
+          <section
+            class="stage"
+            id="exportStage"
+            aria-labelledby="exportTitle"
+            hidden
+          >
+            <div class="stage-heading">
+              <div>
+                <p class="eyebrow">Step 4 of 4 <span>· Save</span></p>
+                <h1 id="exportTitle">Save your clean copy.</h1>
+                <p class="stage-lede" id="exportLede">
+                  Airlock will make a new file, check it again, and save a short
+                  note showing what kinds of details it removed.
+                </p>
+              </div>
+              <span class="status-stamp status-stamp-neutral" id="exportStatus">
+                Ready to save
+              </span>
+            </div>
+
+            <div class="export-preflight" id="exportPreflight">
+              <div class="document-pair" aria-hidden="true">
+                <span class="document-sheet document-sheet-source"></span>
+                <span class="transfer-seam"></span>
+                <span class="document-sheet document-sheet-clean">
+                  <span></span>
+                </span>
+              </div>
+              <div class="export-preflight-copy">
+                <p class="status-line">NEW COPY · GENERIC FILE NAME</p>
+                <h2>Your original stays exactly where it is.</h2>
+                <p>
+                  Airlock saves a new file only if its final check passes. If
+                  anything looks wrong, it stops and tells you.
+                </p>
+              </div>
+            </div>
+
+            <details class="export-details" id="verificationDetails">
+              <summary>What happens when I save?</summary>
+              <div class="verification-list" id="verificationList">
+                <div>
+                  <span class="verification-index">01</span>
+                  <p><strong>Make</strong> a new file with private details hidden.</p>
+                </div>
+                <div>
+                  <span class="verification-index">02</span>
+                  <p><strong>Check</strong> the entire new file for anything left behind.</p>
+                </div>
+                <div>
+                  <span class="verification-index">03</span>
+                  <p><strong>Save a note</strong> with counts, never the removed details.</p>
+                </div>
+              </div>
+            </details>
+
+            <div class="save-notice" id="saveNotice" role="status" hidden>
+              <span aria-hidden="true">↺</span>
+              <p id="saveNoticeCopy"><strong>Nothing was saved.</strong> Choose “Save clean copy” to try again.</p>
+            </div>
+
+            <div class="export-success" id="exportSuccess" hidden>
+              <div class="success-seal" aria-hidden="true">
+                <span></span>
+              </div>
+              <div>
+                <p class="status-line status-line-blue">CLEAN COPY · FINAL CHECK PASSED</p>
+                <h2>Your clean copy was saved.</h2>
+                <p id="exportSuccessCopy">
+                  Airlock also saved a removal note next to it.
+                </p>
+              </div>
+            </div>
+
+            <div class="authorization-note" role="note">
+              <span class="authorization-mark" aria-hidden="true">!</span>
+              <div>
+                <strong>Sanitized is not authorized.</strong>
+                <p>
+                  Cleaning a file does not mean your company allows this AI
+                  tool. Check your company’s rules before uploading the copy.
+                </p>
+              </div>
+              <span class="authorization-code">Company permission not checked</span>
+            </div>
+
+            <div class="stage-actions" id="exportActions">
+              <button class="secondary-button" id="exportResetButton" type="button">
+                Start over
+              </button>
+              <button class="primary-button" id="exportButton" type="button">
+                Save clean copy
+                <span aria-hidden="true">→</span>
+              </button>
+            </div>
+
+            <div class="stage-actions" id="successActions" hidden>
+              <span class="completion-note">Airlock forgot the temporary details from this job.</span>
+              <button class="primary-button" id="startAnotherButton" type="button">
+                Clean another file
+                <span aria-hidden="true">→</span>
+              </button>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <dialog class="reset-dialog" id="resetDialog" aria-labelledby="resetDialogTitle">
+      <form method="dialog">
+        <p class="status-line">RETURN TO THE START</p>
+        <h2 id="resetDialogTitle">Start over?</h2>
+        <p>
+          Airlock will forget this job and return to the first step. Your
+          original file stays unchanged.
+        </p>
+        <div class="dialog-actions">
+          <button class="secondary-button" value="cancel">Go back</button>
+          <button class="danger-button" id="confirmResetButton" value="confirm">
+            Start over
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

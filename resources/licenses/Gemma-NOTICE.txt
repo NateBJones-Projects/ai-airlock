@@ -1,0 +1,8 @@
+Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms.
+
+Bundled model: Gemma 3 1B instruction-tuned, Q4_K_M GGUF conversion
+Model source: https://huggingface.co/ggml-org/gemma-3-1b-it-GGUF
+Pinned repository revision: f9c28bcd85737ffc5aef028638d3341d49869c27
+Model SHA-256: 8ccc5cd1f1b3602548715ae25a66ed73fd5dc68a210412eea643eb20eb75a135
+
+AI Airlock uses this model only for local semantic privacy classification. Document text is not sent to Google, Hugging Face, or any other external service.

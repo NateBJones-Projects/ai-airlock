@@ -1,0 +1,87 @@
+{
+  "name": "ai-airlock",
+  "productName": "AI Airlock",
+  "version": "0.2.0",
+  "private": true,
+  "author": "NBJ Media",
+  "description": "A local-first privacy preflight that creates sanitized working copies for AI use.",
+  "main": "src/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/**/*.test.cjs",
+    "test:model": "AIRLOCK_RUN_MODEL_TEST=1 node --test test/real-model.test.cjs",
+    "verify:assets": "node scripts/verify-assets.cjs",
+    "build:icon": "swift scripts/generate-icon.swift && iconutil -c icns build/icon.iconset -o build/icon.icns",
+    "package:dir": "npm run build:icon && npm run verify:assets && electron-builder --mac dir --arm64",
+    "package:mac": "npm run build:icon && npm run verify:assets && electron-builder --mac dmg --arm64"
+  },
+  "dependencies": {
+    "docx": "^9.5.1",
+    "fast-xml-parser": "^5.3.0",
+    "fflate": "^0.8.2",
+    "jszip": "^3.10.1"
+  },
+  "devDependencies": {
+    "electron": "^43.1.1",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.nbjmedia.ai-airlock",
+    "productName": "AI Airlock",
+    "artifactName": "AI-Airlock-${version}-${arch}.${ext}",
+    "asar": true,
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/models/gemma-3-1b-it-Q4_K_M.gguf",
+        "to": "models/gemma-3-1b-it-Q4_K_M.gguf"
+      },
+      {
+        "from": "resources/runtime/macos-arm64",
+        "to": "runtime/macos-arm64",
+        "filter": [
+          "llama-server",
+          "*.dylib",
+          "LICENSE"
+        ]
+      },
+      {
+        "from": "resources/licenses",
+        "to": "licenses",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "identity": "-",
+      "icon": "build/icon.icns",
+      "hardenedRuntime": true,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "category": "public.app-category.productivity",
+      "minimumSystemVersion": "13.0",
+      "binaries": [
+        "Contents/Resources/runtime/macos-arm64/llama-server"
+      ],
+      "extendInfo": {
+        "LSMultipleInstancesProhibited": true
+      }
+    }
+  }
+}

@@ -1,0 +1,25 @@
+[
+  {
+    "id": "public_advice",
+    "text": "Media companies often publish on a regular schedule, and clear priorities help teams work efficiently.",
+    "sensitive": false
+  },
+  {
+    "id": "internal_direction",
+    "text": "We have not announced this, but the team decided to stop consulting and launch the new software product in September.",
+    "sensitive": true,
+    "allowedCategories": ["INTERNAL_STRATEGY", "UNRELEASED_WORK"]
+  },
+  {
+    "id": "financial_target",
+    "text": "Our internal target is ten million dollars ARR, and the current pricing plan starts enterprise contracts at fifty thousand dollars.",
+    "sensitive": true,
+    "allowedCategories": ["FINANCIAL_BUSINESS"]
+  },
+  {
+    "id": "personnel",
+    "text": "The leadership team believes Morgan is overloaded and is considering moving her out of the role next month.",
+    "sensitive": true,
+    "allowedCategories": ["PEOPLE_OR_HR"]
+  }
+]

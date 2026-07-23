@@ -1,0 +1,46 @@
+NBJ Media Source-Available License v1.0
+
+Copyright (c) 2026 NBJ Media. All rights reserved.
+
+AI Airlock is proprietary software. The source code is made public for
+transparency, so anyone can verify the privacy and security claims the
+product makes. Publication of the source is not a grant of open-source
+rights.
+
+1. Permitted uses. Subject to this license, you may, free of charge:
+   a. View, clone, and study the source code in this repository.
+   b. Download, install, and run official release builds of AI Airlock,
+      published by NBJ Media, for your own personal or internal business
+      use during the early-release period.
+   c. Build the software from source on your own machine solely to verify
+      that official builds correspond to the published source.
+
+2. Restrictions. Except as expressly permitted above or with prior written
+   permission from NBJ Media, you may not:
+   a. Redistribute the software or source code, modified or unmodified,
+      in any form, including as part of another product or service.
+   b. Sell, resell, sublicense, rent, lease, or host the software or any
+      derivative of it.
+   c. Distribute modified versions or derivative works.
+   d. Remove or alter copyright, license, or attribution notices.
+
+3. Third-party components. Bundled third-party components remain governed
+   by their own licenses, including the Gemma model (Gemma Terms of Use;
+   see resources/licenses/) and llama.cpp (MIT; see the bundled runtime
+   LICENSE). Nothing in this license limits rights granted by those
+   licenses to their respective components.
+
+4. No warranty. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+   KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+   OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND
+   NONINFRINGEMENT. USE OF ANY OUTPUT, INCLUDING SANITIZED COPIES AND
+   REMOVAL NOTES, IS AT YOUR OWN RISK; NBJ MEDIA DOES NOT WARRANT THAT ANY
+   SCAN IS COMPLETE OR THAT ANY OUTPUT IS FREE OF SENSITIVE MATERIAL.
+
+5. Liability. IN NO EVENT SHALL NBJ MEDIA BE LIABLE FOR ANY CLAIM, DAMAGES,
+   OR OTHER LIABILITY ARISING FROM OR IN CONNECTION WITH THE SOFTWARE OR
+   ITS USE.
+
+6. Termination. This license terminates automatically if you breach it.
+   NBJ Media may offer separate commercial terms for uses not permitted
+   here.

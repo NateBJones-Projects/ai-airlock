@@ -64,3 +64,7 @@ The current build is Apple Silicon-only and ad-hoc signed. A downloaded build re
 - llama.cpp: `b10050`
 
 Gemma redistribution notice and terms are bundled under `resources/licenses/` and inside the app.
+
+## License
+
+AI Airlock is proprietary, source-available software — the code is public so anyone can verify the privacy claims, and official builds are free to use during the early-release period. See [LICENSE](LICENSE) for exact terms. Bundled third-party components (Gemma model, llama.cpp) keep their own licenses.

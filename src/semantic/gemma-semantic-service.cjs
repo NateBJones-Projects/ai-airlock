@@ -47,7 +47,12 @@ class GemmaSemanticService {
     this.runtime = options.runtime
     this.maxCharacters = options.maxCharacters || MAX_SEMANTIC_CHARACTERS
     this.batchOptions = options.batchOptions || {}
+    // Serialize detect() so concurrent scans never share the runtime mid-flight.
+    // Chain on settled outcomes so a rejected scan does not poison the queue.
+    this.#detectChain = Promise.resolve()
   }
+
+  #detectChain
 
   async #classifySegment (segment) {
     let lastError = null
@@ -80,15 +85,7 @@ class GemmaSemanticService {
     throw lastError
   }
 
-  async detect (text, options = {}) {
-    if (typeof text !== 'string') throw new TypeError('Semantic detection requires a text string.')
-    if (text.length > this.maxCharacters) {
-      throw new SemanticModelError(
-        'SEMANTIC_INPUT_TOO_LARGE',
-        'This document is too long for a reliable local semantic scan. Split it into sections of about 300,000 characters or fewer.'
-      )
-    }
-
+  async #detectUnlocked (text, options) {
     const onProgress = typeof options.onProgress === 'function' ? options.onProgress : () => {}
     const segments = segmentText(text)
     const batches = batchSegments(segments, this.batchOptions)
@@ -129,6 +126,22 @@ class GemmaSemanticService {
         flagged: spans.length
       }
     }
+  }
+
+  async detect (text, options = {}) {
+    if (typeof text !== 'string') throw new TypeError('Semantic detection requires a text string.')
+    if (text.length > this.maxCharacters) {
+      throw new SemanticModelError(
+        'SEMANTIC_INPUT_TOO_LARGE',
+        'This document is too long for a reliable local semantic scan. Split it into sections of about 300,000 characters or fewer.'
+      )
+    }
+
+    // Promise-chain mutex: the next scan does not touch the runtime until this one
+    // has fully settled (including finally-stop). Settled chain never rejects.
+    const run = this.#detectChain.then(() => this.#detectUnlocked(text, options))
+    this.#detectChain = run.then(() => undefined, () => undefined)
+    return run
   }
 
   async stop () {

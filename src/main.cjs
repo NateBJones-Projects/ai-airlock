@@ -14,6 +14,7 @@ const {
 } = require('electron')
 const core = require('./core/index.cjs')
 const { AirlockError, JobService } = require('./job-service.cjs')
+const { safeRendererPath } = require('./renderer-path.cjs')
 const { GemmaSemanticService } = require('./semantic/gemma-semantic-service.cjs')
 const { LlamaRuntime } = require('./semantic/llama-runtime.cjs')
 
@@ -58,22 +59,9 @@ const semanticRuntime = new LlamaRuntime({
 const semanticService = new GemmaSemanticService({ runtime: semanticRuntime })
 const jobService = new JobService(core, { semanticService })
 
-function safeRendererPath (requestUrl) {
-  const request = new URL(requestUrl)
-  if (request.protocol !== 'airlock:' || request.host !== 'app') return null
-
-  const requestedPath = decodeURIComponent(request.pathname).replace(/^\/+/, '') || 'index.html'
-  const resolved = path.resolve(RENDERER_ROOT, requestedPath)
-  const relative = path.relative(RENDERER_ROOT, resolved)
-  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
-    return requestedPath === 'index.html' ? resolved : null
-  }
-  return resolved
-}
-
 function configureSession (airlockSession) {
   airlockSession.protocol.handle('airlock', (request) => {
-    const filePath = safeRendererPath(request.url)
+    const filePath = safeRendererPath(request.url, RENDERER_ROOT)
     if (!filePath) {
       return new Response('Not found', {
         status: 404,

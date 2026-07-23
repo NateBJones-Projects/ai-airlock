@@ -485,9 +485,26 @@
               <div>
                 <p class="status-line status-line-blue">CLEAN COPY · FINAL CHECK PASSED</p>
                 <h2>Your clean copy was saved.</h2>
-                <p id="exportSuccessCopy">
+                <p class="export-success-copy" id="exportSuccessCopy">
                   Airlock also saved a removal note next to it.
                 </p>
+                <div class="export-file-names" id="exportFileNames" hidden>
+                  <p>
+                    <span class="export-file-label">Clean copy</span>
+                    <span class="export-file-value" id="exportOutputName"></span>
+                  </p>
+                  <p>
+                    <span class="export-file-label">Removal note</span>
+                    <span class="export-file-value" id="exportRemovalNoteName"></span>
+                  </p>
+                </div>
+                <div class="cloud-sync-notice" id="cloudSyncNotice" role="status" hidden>
+                  <span aria-hidden="true">!</span>
+                  <p id="cloudSyncNoticeCopy">
+                    The folder you chose may sync to a cloud service (iCloud, Dropbox, OneDrive, or Google Drive). The sanitized copy could leave this device.
+                  </p>
+                </div>
+                <p class="export-checksum" id="exportChecksum" hidden></p>
               </div>
             </div>
 

@@ -4,6 +4,8 @@ const crypto = require('node:crypto')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 
+const { normalizeSensitiveValue } = require('./core/normalization.cjs')
+
 const MAX_FILE_BYTES = 25 * 1024 * 1024
 const MAX_TEXT_CHARACTERS = 2_000_000
 const FILE_TOKEN_TTL_MS = 5 * 60 * 1000
@@ -165,6 +167,7 @@ class JobService {
   }
 
   async analyzePath (filePath, protectedTerms, options = {}) {
+    const cleanedProtectedTerms = validateProtectedTerms(protectedTerms)
     const file = await this.#validateFile(filePath)
     let inputBuffer
     try {
@@ -235,7 +238,7 @@ class JobService {
 
     return this.#createStoredJob({
       text,
-      protectedTerms,
+      protectedTerms: cleanedProtectedTerms,
       sourceKind: file.extension.slice(1),
       displayName: path.basename(filePath),
       coverage,
@@ -246,6 +249,7 @@ class JobService {
   }
 
   async analyzeText (text, protectedTerms, options = {}) {
+    const cleanedProtectedTerms = validateProtectedTerms(protectedTerms)
     if (typeof text !== 'string' || text.trim().length === 0) {
       throw new AirlockError('EMPTY_TEXT', 'Paste the text you want to inspect, then select Scan pasted text.')
     }
@@ -258,7 +262,7 @@ class JobService {
 
     return this.#createStoredJob({
       text,
-      protectedTerms,
+      protectedTerms: cleanedProtectedTerms,
       sourceKind: 'pasted-text',
       displayName: 'Pasted text',
       coverage: {
@@ -361,14 +365,29 @@ class JobService {
       extension = storedJob.sourceKind === 'md' ? '.md' : '.txt'
     }
 
+    // Exclude removed findings whose value was also explicitly kept (duplicate twins).
+    // Verification would otherwise treat the kept occurrence as a leak of the replaced twin.
+    // createReceipt / renderRemovalNote still receive the full result with all removedFindings.
+    const keptNormalizedValues = new Set(
+      (Array.isArray(result.keptFindings) ? result.keptFindings : [])
+        .map((finding) => normalizeSensitiveValue(finding.value))
+        .filter((value) => value.length > 0)
+    )
+    const removedFindingsForVerification = (
+      Array.isArray(result.removedFindings) ? result.removedFindings : []
+    ).filter((finding) => {
+      const normalized = normalizeSensitiveValue(finding.value)
+      return normalized.length === 0 || !keptNormalizedValues.has(normalized)
+    })
+
     let verification
     try {
-      verification = this.core.verifySanitizedOutput(verificationText, result.removedFindings)
+      verification = this.core.verifySanitizedOutput(verificationText, removedFindingsForVerification)
       if (storedJob.sourceKind === 'docx') {
         const independent = await this.core.verifyDocxOutput(
           outputBuffer,
           result.sanitizedText,
-          result.removedFindings
+          removedFindingsForVerification
         )
         verification = {
           ok: verification.ok && independent.ok,

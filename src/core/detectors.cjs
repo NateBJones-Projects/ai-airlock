@@ -299,7 +299,18 @@ function detectSensitiveSpans(text, protectedTerms = [], additionalSpans = []) {
 
   detectProtectedTerms(text, protectedTerms, candidates, normalizedView);
   detectConfidentialPassages(text, candidates);
-  const deterministic = mergeOverlaps(candidates);
+
+  // Mandatory findings (reviewRequired:false) must never be absorbed into a
+  // keepable reviewable span. Merge each set separately, then cut mandatory
+  // ranges out of reviewable spans — the same subtractOverlaps treatment
+  // semantic additionalSpans already receive against deterministic spans.
+  const mandatoryCandidates = candidates.filter((candidate) => candidate.reviewRequired === false);
+  const reviewableCandidates = candidates.filter((candidate) => candidate.reviewRequired === true);
+  const mandatory = mergeOverlaps(mandatoryCandidates);
+  const reviewable = mergeOverlaps(reviewableCandidates)
+    .flatMap((span) => subtractOverlaps(text, span, mandatory));
+  const deterministic = [...mandatory, ...reviewable]
+    .sort((left, right) => left.start - right.start || left.end - right.end);
 
   const semanticCandidates = Array.isArray(additionalSpans)
     ? additionalSpans.filter((span) => validAdditionalSpan(text, span))

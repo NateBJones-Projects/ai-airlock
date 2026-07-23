@@ -204,6 +204,11 @@
     saveNoticeCopy: document.querySelector('#saveNoticeCopy'),
     exportSuccess: document.querySelector('#exportSuccess'),
     exportSuccessCopy: document.querySelector('#exportSuccessCopy'),
+    exportFileNames: document.querySelector('#exportFileNames'),
+    exportOutputName: document.querySelector('#exportOutputName'),
+    exportRemovalNoteName: document.querySelector('#exportRemovalNoteName'),
+    cloudSyncNotice: document.querySelector('#cloudSyncNotice'),
+    exportChecksum: document.querySelector('#exportChecksum'),
     exportActions: document.querySelector('#exportActions'),
     successActions: document.querySelector('#successActions'),
     exportButton: document.querySelector('#exportButton'),
@@ -847,6 +852,25 @@
     state.coverage = null
   }
 
+  function isSafeExportName (value) {
+    return typeof value === 'string' && value.length >= 1 && value.length <= 255
+  }
+
+  function isSafeOutputSha256 (value) {
+    return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
+  }
+
+  function clearExportSuccessDetails () {
+    elements.exportOutputName.textContent = ''
+    elements.exportRemovalNoteName.textContent = ''
+    elements.exportOutputName.parentElement.hidden = true
+    elements.exportRemovalNoteName.parentElement.hidden = true
+    elements.exportFileNames.hidden = true
+    elements.cloudSyncNotice.hidden = true
+    elements.exportChecksum.textContent = ''
+    elements.exportChecksum.hidden = true
+  }
+
   function prepareExportStage () {
     state.completed = false
     elements.exportTitle.textContent = 'Save your clean copy.'
@@ -861,6 +885,7 @@
     elements.exportActions.hidden = false
     elements.successActions.hidden = true
     elements.exportButton.disabled = false
+    clearExportSuccessDetails()
     setActionLabel(elements.exportButton, 'Save clean copy')
   }
 
@@ -951,7 +976,7 @@
       state.keepIds.clear()
       state.confirmedReview = false
       await clearJobBestEffort(jobId)
-      renderExportSuccess()
+      renderExportSuccess(result)
     } catch (error) {
       const code = error instanceof AirlockError ? error.code : 'VERIFY_FAILED'
       const retryCopy = recoverableExportCopy(code)
@@ -966,7 +991,13 @@
     }
   }
 
-  function renderExportSuccess () {
+  function renderExportSuccess (exportResult) {
+    const result = exportResult && typeof exportResult === 'object' ? exportResult : {}
+    const outputName = isSafeExportName(result.outputName) ? result.outputName : null
+    const removalNoteName = isSafeExportName(result.removalNoteName) ? result.removalNoteName : null
+    const outputSha256 = isSafeOutputSha256(result.outputSha256) ? result.outputSha256 : null
+    const cloudSyncWarning = result.cloudSyncWarning === true
+
     elements.exportTitle.textContent = 'Your clean copy was saved.'
     elements.exportLede.textContent = 'The new file passed Airlock’s final check. Your company’s permission is still not assessed.'
     elements.exportStatus.textContent = 'Sanitized'
@@ -978,7 +1009,28 @@
     elements.exportActions.hidden = true
     elements.successActions.hidden = false
     elements.exportSuccessCopy.textContent = 'The clean file and removal note were saved. Airlock forgot the temporary details from this job.'
-    announce('Clean copy saved and checked. Company permission was not assessed.')
+
+    elements.exportOutputName.textContent = outputName || ''
+    elements.exportRemovalNoteName.textContent = removalNoteName || ''
+    elements.exportOutputName.parentElement.hidden = !outputName
+    elements.exportRemovalNoteName.parentElement.hidden = !removalNoteName
+    elements.exportFileNames.hidden = !(outputName || removalNoteName)
+
+    elements.cloudSyncNotice.hidden = !cloudSyncWarning
+
+    if (outputSha256) {
+      elements.exportChecksum.textContent = `Clean copy checksum: ${outputSha256}`
+      elements.exportChecksum.hidden = false
+    } else {
+      elements.exportChecksum.textContent = ''
+      elements.exportChecksum.hidden = true
+    }
+
+    let announcement = 'Clean copy saved and checked. Company permission was not assessed.'
+    if (cloudSyncWarning) {
+      announcement += ' The folder you chose may sync to a cloud service such as iCloud, Dropbox, OneDrive, or Google Drive, so the sanitized copy could leave this device.'
+    }
+    announce(announcement)
     elements.startAnotherButton.focus()
   }
 

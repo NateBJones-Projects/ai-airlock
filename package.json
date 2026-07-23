@@ -1,7 +1,7 @@
 {
   "name": "ai-airlock",
   "productName": "AI Airlock",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "author": "NBJ Media",
   "description": "A local-first privacy preflight that creates sanitized working copies for AI use.",

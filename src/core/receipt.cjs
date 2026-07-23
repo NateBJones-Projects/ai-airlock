@@ -2,7 +2,7 @@
 
 const { createHash } = require('node:crypto');
 
-const ENGINE_VERSION = '0.2.0';
+const ENGINE_VERSION = '0.2.1';
 const SAFE_STATUSES = new Set(['SANITIZED', 'REVIEW_REQUIRED', 'BLOCKED']);
 const SAFE_SOURCE_KINDS = new Set(['TEXT', 'DOCX']);
 const SAFE_SURFACES = new Set(['TEXT_BODY', 'DOCX_PACKAGE', 'DOCX_DOCUMENT_TEXT', 'SEMANTIC_CONTENT']);

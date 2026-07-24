@@ -1522,8 +1522,9 @@ textarea::placeholder {
 }
 
 .decision-toggle button.keep-button[aria-pressed="true"] {
-  background: var(--amber-wash);
-  color: #71470e;
+  background: var(--amber);
+  color: var(--white);
+  font-weight: 750;
   box-shadow: inset 0 0 0 1px var(--amber);
 }
 

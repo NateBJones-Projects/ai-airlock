@@ -56,6 +56,7 @@ contextBridge.exposeInMainWorld('airlock', Object.freeze({
   }),
 
   clearJob: (jobId) => invoke('airlock:clear-job', { jobId }),
+  revealOutput: () => invoke('airlock:reveal-output'),
   onScanProgress: (callback) => {
     if (typeof callback !== 'function') return false
     ipcRenderer.on('airlock:scan-progress', (_event, progress) => {

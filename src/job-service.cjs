@@ -428,7 +428,7 @@ class JobService {
     }
 
     return {
-      defaultBaseName: 'sanitized-working-copy',
+      sourceBaseName: storedJob.displayName,
       extension,
       outputBuffer,
       receipt,

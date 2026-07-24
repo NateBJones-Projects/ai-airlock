@@ -12,7 +12,7 @@
     />
     <meta
       name="description"
-      content="Create a locally sanitized working copy before using a document with AI."
+      content="Create a locally redacted working copy before using a document with AI."
     />
     <title>AI Airlock</title>
     <link rel="stylesheet" href="./styles.css" />
@@ -42,7 +42,7 @@
       </header>
 
       <div class="app-body">
-        <aside class="rail" aria-label="Sanitization progress">
+        <aside class="rail" aria-label="Redaction progress">
           <div class="pressure-seal" aria-hidden="true">
             <span class="pressure-seal-ring pressure-seal-ring-outer"></span>
             <span class="pressure-seal-ring pressure-seal-ring-middle"></span>
@@ -501,7 +501,7 @@
                 <div class="cloud-sync-notice" id="cloudSyncNotice" role="status" hidden>
                   <span aria-hidden="true">!</span>
                   <p id="cloudSyncNoticeCopy">
-                    The folder you chose may sync to a cloud service (iCloud, Dropbox, OneDrive, or Google Drive). The sanitized copy could leave this device.
+                    The folder you chose may sync to a cloud service (iCloud, Dropbox, OneDrive, or Google Drive). The redacted copy could leave this device.
                   </p>
                 </div>
                 <p class="export-checksum" id="exportChecksum" hidden></p>
@@ -511,9 +511,9 @@
             <div class="authorization-note" role="note">
               <span class="authorization-mark" aria-hidden="true">!</span>
               <div>
-                <strong>Sanitized is not authorized.</strong>
+                <strong>A redacted copy is not company permission.</strong>
                 <p>
-                  Cleaning a file does not mean your company allows this AI
+                  Redacting a file does not mean your company allows this AI
                   tool. Check your company’s rules before uploading the copy.
                 </p>
               </div>
@@ -532,6 +532,9 @@
 
             <div class="stage-actions" id="successActions" hidden>
               <span class="completion-note">Airlock forgot the temporary details from this job.</span>
+              <button class="secondary-button" id="revealButton" type="button">
+                Show in Finder
+              </button>
               <button class="primary-button" id="startAnotherButton" type="button">
                 Clean another file
                 <span aria-hidden="true">→</span>

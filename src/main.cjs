@@ -10,7 +10,8 @@ const {
   ipcMain,
   net,
   protocol,
-  session
+  session,
+  shell
 } = require('electron')
 const core = require('./core/index.cjs')
 const { AirlockError, JobService } = require('./job-service.cjs')
@@ -21,7 +22,7 @@ const { LlamaRuntime } = require('./semantic/llama-runtime.cjs')
 const APP_ORIGIN = 'airlock://app'
 const RENDERER_ROOT = path.join(__dirname, 'renderer')
 const SESSION_PARTITION = 'airlock-memory'
-const NEUTRAL_EXPORT_BASENAME = 'sanitized-working-copy'
+const FALLBACK_EXPORT_STEM = 'pasted-text'
 const MODEL_FILENAME = 'gemma-3-1b-it-Q4_K_M.gguf'
 const MODEL_SHA256 = '8ccc5cd1f1b3602548715ae25a66ed73fd5dc68a210412eea643eb20eb75a135'
 
@@ -40,6 +41,7 @@ protocol.registerSchemesAsPrivileged([{
 app.enableSandbox()
 
 let mainWindow = null
+let lastExportPath = null
 
 function bundledResourcePath (...parts) {
   const resourceRoot = app.isPackaged
@@ -208,18 +210,34 @@ function classifyWriteError (error) {
   )
 }
 
-async function nextDefaultOutputPath (extension) {
-  const directory = app.getPath('documents')
-  for (let index = 1; index <= 100; index += 1) {
-    const suffix = index === 1 ? '' : `-${index}`
-    const candidate = path.join(directory, `${NEUTRAL_EXPORT_BASENAME}${suffix}${extension}`)
+function airgapBaseFromSource (sourceBaseName) {
+  let raw = typeof sourceBaseName === 'string' ? sourceBaseName.trim() : ''
+  if (!raw || raw.toLocaleLowerCase('en-US') === 'pasted text') raw = FALLBACK_EXPORT_STEM
+  const parsed = path.parse(raw)
+  let stem = (parsed.ext ? parsed.name : raw).replace(/[/\\:*?"<>|]/gu, '').trim()
+  if (!stem) stem = FALLBACK_EXPORT_STEM
+  // An already-airgapped name advances the pass number instead of stacking suffixes.
+  const priorPass = stem.match(/^(.*)_airgap_(\d{1,3})$/iu)
+  if (priorPass) {
+    const carriedStem = priorPass[1].trim() || FALLBACK_EXPORT_STEM
+    return { base: carriedStem, start: Number(priorPass[2]) + 1 }
+  }
+  return { base: stem, start: 1 }
+}
+
+async function nextAirgapOutputPath (directory, base, start, extension) {
+  const first = Number.isSafeInteger(start) && start >= 1 ? start : 1
+  for (let index = first; index < first + 999; index += 1) {
+    const suffix = String(index).padStart(2, '0')
+    const candidate = path.join(directory, `${base}_airgap_${suffix}${extension}`)
     if (!(await pathExists(candidate))) return candidate
   }
-  return path.join(directory, `${NEUTRAL_EXPORT_BASENAME}-${Date.now()}${extension}`)
+  return path.join(directory, `${base}_airgap_${Date.now()}${extension}`)
 }
 
 async function chooseNewOutputPath (prepared, jobId) {
-  let defaultPath = await nextDefaultOutputPath(prepared.extension)
+  const { base, start } = airgapBaseFromSource(prepared.sourceBaseName)
+  let defaultPath = await nextAirgapOutputPath(app.getPath('documents'), base, start, prepared.extension)
   while (true) {
     const saveResult = await dialog.showSaveDialog(mainWindow, {
       title: 'Save your clean copy',
@@ -249,7 +267,24 @@ async function chooseNewOutputPath (prepared, jobId) {
     } catch (error) {
       problem = error instanceof AirlockError ? error : classifyWriteError(error)
     }
-    if (!problem) return outputPath
+    if (!problem) {
+      if (mayBeCloudSynced(outputPath)) {
+        const cloudChoice = await dialog.showMessageBox(mainWindow, {
+          type: 'warning',
+          buttons: ['Choose another folder', 'Save here anyway'],
+          defaultId: 0,
+          cancelId: 0,
+          noLink: true,
+          message: 'This folder may sync to the cloud',
+          detail: 'The folder you picked looks like it syncs to iCloud, Dropbox, OneDrive, or Google Drive. Your redacted copy could be copied off this device. Save here anyway?'
+        })
+        if (cloudChoice.response !== 1) {
+          defaultPath = outputPath
+          continue
+        }
+      }
+      return outputPath
+    }
 
     const choice = await dialog.showMessageBox(mainWindow, {
       type: 'warning',
@@ -348,6 +383,7 @@ registerSafeHandler('airlock:export-job', async (payload = {}) => {
     throw classifyWriteError(error)
   }
   jobService.clearJob(payload.jobId)
+  lastExportPath = outputPath
 
   return {
     canceled: false,
@@ -356,8 +392,17 @@ registerSafeHandler('airlock:export-job', async (payload = {}) => {
     outputName: path.basename(outputPath),
     removalNoteName: path.basename(removalNotePath),
     outputSha256: prepared.outputSha256,
-    cloudSyncWarning: mayBeCloudSynced(outputPath)
+    cloudSyncWarning: mayBeCloudSynced(outputPath),
+    canReveal: true
   }
+})
+
+registerSafeHandler('airlock:reveal-output', async () => {
+  if (typeof lastExportPath !== 'string' || !(await pathExists(lastExportPath))) {
+    return { revealed: false }
+  }
+  shell.showItemInFolder(lastExportPath)
+  return { revealed: true }
 })
 
 registerSafeHandler('airlock:clear-job', (payload = {}) => {

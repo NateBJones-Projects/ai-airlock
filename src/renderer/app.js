@@ -213,7 +213,8 @@
     successActions: document.querySelector('#successActions'),
     exportButton: document.querySelector('#exportButton'),
     exportResetButton: document.querySelector('#exportResetButton'),
-    startAnotherButton: document.querySelector('#startAnotherButton')
+    startAnotherButton: document.querySelector('#startAnotherButton'),
+    revealButton: document.querySelector('#revealButton')
   }
 
   const state = {
@@ -869,6 +870,7 @@
     elements.cloudSyncNotice.hidden = true
     elements.exportChecksum.textContent = ''
     elements.exportChecksum.hidden = true
+    elements.revealButton.hidden = true
   }
 
   function prepareExportStage () {
@@ -991,6 +993,15 @@
     }
   }
 
+  async function revealOutput () {
+    if (typeof window.airlock?.revealOutput !== 'function') return
+    try {
+      await window.airlock.revealOutput()
+    } catch {
+      // The file was moved or the reveal was declined; nothing sensitive to report.
+    }
+  }
+
   function renderExportSuccess (exportResult) {
     const result = exportResult && typeof exportResult === 'object' ? exportResult : {}
     const outputName = isSafeExportName(result.outputName) ? result.outputName : null
@@ -1000,7 +1011,7 @@
 
     elements.exportTitle.textContent = 'Your clean copy was saved.'
     elements.exportLede.textContent = 'The new file passed Airlock’s final check. Your company’s permission is still not assessed.'
-    elements.exportStatus.textContent = 'Sanitized'
+    elements.exportStatus.textContent = 'Redacted'
     elements.exportStatus.className = 'status-stamp'
     elements.exportPreflight.hidden = true
     elements.verificationDetails.hidden = true
@@ -1017,6 +1028,7 @@
     elements.exportFileNames.hidden = !(outputName || removalNoteName)
 
     elements.cloudSyncNotice.hidden = !cloudSyncWarning
+    elements.revealButton.hidden = result.canReveal !== true
 
     if (outputSha256) {
       elements.exportChecksum.textContent = `Clean copy checksum: ${outputSha256}`
@@ -1028,7 +1040,7 @@
 
     let announcement = 'Clean copy saved and checked. Company permission was not assessed.'
     if (cloudSyncWarning) {
-      announcement += ' The folder you chose may sync to a cloud service such as iCloud, Dropbox, OneDrive, or Google Drive, so the sanitized copy could leave this device.'
+      announcement += ' The folder you chose may sync to a cloud service such as iCloud, Dropbox, OneDrive, or Google Drive, so the redacted copy could leave this device.'
     }
     announce(announcement)
     elements.startAnotherButton.focus()
@@ -1207,6 +1219,7 @@
     elements.reviewResetButton.addEventListener('click', requestReset)
     elements.exportResetButton.addEventListener('click', requestReset)
     elements.startAnotherButton.addEventListener('click', resetJob)
+    elements.revealButton.addEventListener('click', revealOutput)
     elements.applyReviewButton.addEventListener('click', applyReview)
     elements.exportButton.addEventListener('click', exportJob)
 

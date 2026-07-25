@@ -3,3 +3,4 @@ node_modules/
 resources/models/*.gguf
 resources/runtime/.downloads/
 resources/runtime/macos-arm64/
+resources/runtime/win32-x64/

@@ -9,7 +9,9 @@ const { spawnSync } = require('node:child_process')
 const ROOT = path.join(__dirname, '..')
 const MODEL = path.join(ROOT, 'resources', 'models', 'gemma-3-1b-it-Q4_K_M.gguf')
 const MODEL_SHA256 = '8ccc5cd1f1b3602548715ae25a66ed73fd5dc68a210412eea643eb20eb75a135'
-const SERVER = path.join(ROOT, 'resources', 'runtime', 'macos-arm64', 'llama-server')
+const runtimePlatform = process.platform === 'darwin' ? 'macos-arm64' : `${process.platform}-${process.arch}`
+const binaryName = process.platform === 'win32' ? 'llama-server.exe' : 'llama-server'
+const SERVER = path.join(ROOT, 'resources', 'runtime', runtimePlatform, binaryName)
 
 async function sha256File (filePath) {
   const hash = crypto.createHash('sha256')
@@ -31,10 +33,19 @@ async function main () {
     throw new Error(`Gemma model checksum mismatch: ${actualModelHash}`)
   }
 
+  const env = { ...process.env }
+  if (process.platform === 'darwin') {
+    env.DYLD_LIBRARY_PATH = path.dirname(SERVER)
+  } else if (process.platform === 'win32') {
+    env.PATH = `${path.dirname(SERVER)};${process.env.PATH || ''}`
+  } else {
+    env.LD_LIBRARY_PATH = path.dirname(SERVER)
+  }
+
   const version = spawnSync(SERVER, ['--version'], {
     cwd: path.dirname(SERVER),
     encoding: 'utf8',
-    env: { ...process.env, DYLD_LIBRARY_PATH: path.dirname(SERVER) }
+    env
   })
   if (version.status !== 0 || !`${version.stdout}${version.stderr}`.includes('10050')) {
     throw new Error('The bundled llama.cpp runtime did not pass its version check.')

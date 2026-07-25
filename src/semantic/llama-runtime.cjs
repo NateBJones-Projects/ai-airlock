@@ -122,12 +122,18 @@ class LlamaRuntime {
 
     let child
     try {
+      const env = { ...process.env }
+      if (process.platform === 'darwin') {
+        env.DYLD_LIBRARY_PATH = runtimeDirectory
+      } else if (process.platform === 'win32') {
+        env.PATH = `${runtimeDirectory};${process.env.PATH || ''}`
+      } else {
+        env.LD_LIBRARY_PATH = runtimeDirectory
+      }
+
       child = this.spawn(this.serverPath, args, {
         cwd: runtimeDirectory,
-        env: {
-          ...process.env,
-          DYLD_LIBRARY_PATH: runtimeDirectory
-        },
+        env,
         shell: false,
         stdio: ['ignore', 'pipe', 'pipe']
       })

@@ -10,11 +10,13 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test/**/*.test.cjs",
-    "test:model": "AIRLOCK_RUN_MODEL_TEST=1 node --test test/real-model.test.cjs",
+    "test:model": "node -e \"process.env.AIRLOCK_RUN_MODEL_TEST='1'; const { status } = require('child_process').spawnSync('node', ['--test', 'test/real-model.test.cjs'], { stdio: 'inherit' }); process.exit(status ?? 0);\"",
     "verify:assets": "node scripts/verify-assets.cjs",
     "build:icon": "swift scripts/generate-icon.swift && iconutil -c icns build/icon.iconset -o build/icon.icns",
     "package:dir": "npm run build:icon && npm run verify:assets && electron-builder --mac dir --arm64",
-    "package:mac": "npm run build:icon && npm run verify:assets && electron-builder --mac dmg --arm64"
+    "package:mac": "npm run build:icon && npm run verify:assets && electron-builder --mac dmg --arm64",
+    "package:win": "npm run verify:assets && electron-builder --win nsis --x64",
+    "package:win:dir": "npm run verify:assets && electron-builder --win dir --x64"
   },
   "dependencies": {
     "docx": "^9.5.1",
@@ -45,15 +47,6 @@
         "to": "models/gemma-3-1b-it-Q4_K_M.gguf"
       },
       {
-        "from": "resources/runtime/macos-arm64",
-        "to": "runtime/macos-arm64",
-        "filter": [
-          "llama-server",
-          "*.dylib",
-          "LICENSE"
-        ]
-      },
-      {
         "from": "resources/licenses",
         "to": "licenses",
         "filter": [
@@ -82,7 +75,40 @@
       ],
       "extendInfo": {
         "LSMultipleInstancesProhibited": true
-      }
+      },
+      "extraResources": [
+        {
+          "from": "resources/runtime/macos-arm64",
+          "to": "runtime/macos-arm64",
+          "filter": [
+            "llama-server",
+            "*.dylib",
+            "LICENSE"
+          ]
+        }
+      ]
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "extraResources": [
+        {
+          "from": "resources/runtime/win32-x64",
+          "to": "runtime/win32-x64",
+          "filter": [
+            "llama-server.exe",
+            "*.dll",
+            "LICENSE"
+          ]
+        }
+      ]
     }
   }
 }

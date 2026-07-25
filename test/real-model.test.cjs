@@ -13,8 +13,10 @@ test('bundled Gemma model detects synthetic semantic privacy cases', { skip: !en
   const fixturePath = path.join(__dirname, 'fixtures', 'semantic-cases.json')
   const cases = JSON.parse(fs.readFileSync(fixturePath, 'utf8'))
   const text = cases.map((item) => item.text).join('\n\n')
+  const runtimePlatform = process.platform === 'darwin' ? 'macos-arm64' : `${process.platform}-${process.arch}`
+  const binaryName = process.platform === 'win32' ? 'llama-server.exe' : 'llama-server'
   const runtime = new LlamaRuntime({
-    serverPath: path.join(__dirname, '..', 'resources', 'runtime', 'macos-arm64', 'llama-server'),
+    serverPath: path.join(__dirname, '..', 'resources', 'runtime', runtimePlatform, binaryName),
     modelPath: path.join(__dirname, '..', 'resources', 'models', 'gemma-3-1b-it-Q4_K_M.gguf'),
     expectedModelSha256: '8ccc5cd1f1b3602548715ae25a66ed73fd5dc68a210412eea643eb20eb75a135'
   })

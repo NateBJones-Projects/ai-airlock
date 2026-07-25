@@ -53,8 +53,9 @@ function bundledResourcePath (...parts) {
 const runtimePlatform = process.platform === 'darwin'
   ? `macos-${process.arch}`
   : `${process.platform}-${process.arch}`
+const binaryName = process.platform === 'win32' ? 'llama-server.exe' : 'llama-server'
 const semanticRuntime = new LlamaRuntime({
-  serverPath: bundledResourcePath('runtime', runtimePlatform, 'llama-server'),
+  serverPath: bundledResourcePath('runtime', runtimePlatform, binaryName),
   modelPath: bundledResourcePath('models', MODEL_FILENAME),
   expectedModelSha256: MODEL_SHA256
 })

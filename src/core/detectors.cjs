@@ -314,10 +314,33 @@ function mergeOverlaps(candidates) {
  */
 const MIN_SEMANTIC_SPAN_LENGTH = 3;
 
+/**
+ * Words that carry no content of their own. A piece made only of these, or of punctuation, is
+ * connective tissue: ", and", "by", "the". Replacing one of those mangles the document without
+ * protecting anything, and it fails the final leak check, because the same words appear elsewhere.
+ */
+const CONNECTOR_WORDS = new Set([
+  'and', 'are', 'been', 'being', 'but', 'can', 'could', 'did', 'does', 'done', 'each', 'for', 'from',
+  'had', 'has', 'have', 'how', 'into', 'its', 'may', 'might', 'more', 'must', 'need', 'next', 'not',
+  'now', 'off', 'only', 'onto', 'other', 'our', 'out', 'over', 'own', 'same', 'shall', 'should',
+  'some', 'such', 'than', 'that', 'the', 'their', 'them', 'then', 'there', 'these', 'they', 'this',
+  'those', 'through', 'too', 'under', 'until', 'up', 'upon', 'us', 'very', 'was', 'we', 'were', 'what',
+  'when', 'where', 'which', 'while', 'who', 'whom', 'why', 'will', 'with', 'would', 'you', 'your',
+  'its', 'let', 'lets', 'via', 'per',
+]);
+
+/**
+ * Whether a piece carries content worth removing.
+ *
+ * A piece qualifies when it holds a word of four letters or more that is not a connector, or any
+ * number at all. Punctuation and connector words on their own do not qualify.
+ */
 function carriesContent(text, span) {
   const value = text.slice(span.start, span.end).trim();
   if (value.length < MIN_SEMANTIC_SPAN_LENGTH) return false;
-  return /[\p{L}\p{N}]/u.test(value);
+  if (/\d/u.test(value)) return true;
+  const words = value.match(/[\p{L}][\p{L}\p{M}'-]*/gu) || [];
+  return words.some((word) => word.length >= 4 && !CONNECTOR_WORDS.has(word.toLocaleLowerCase('en-US')));
 }
 
 function validAdditionalSpan(text, span) {

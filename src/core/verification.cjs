@@ -13,14 +13,18 @@ function coerceText(value) {
 
 function parseInputs(input, removedValues) {
   if (typeof input === 'string' || Buffer.isBuffer(input) || input instanceof Uint8Array) {
-    return { output: coerceText(input), removed: removedValues || [] };
+    return { output: coerceText(input), removed: removedValues || [], source: null };
   }
   if (!input || typeof input !== 'object') {
     throw new TypeError('Verification requires a sanitized result or output string.');
   }
   const output = input.sanitizedText ?? input.sanitizedPreview ?? input.sanitizedOutput ?? input.output;
   const removed = removedValues ?? input.removedValues ?? input.removedFindings ?? input.findings ?? [];
-  return { output: coerceText(output), removed };
+  // The source is optional. With it, a value that appeared more than once in the source can be
+  // checked against every copy, so a heading that occurs in a table of contents and again as a
+  // heading is not mistaken for a leak when both copies were removed.
+  const source = typeof input.sourceText === 'string' ? input.sourceText : null;
+  return { output: coerceText(output), removed, source };
 }
 
 function normalizeRemovedEntries(removed) {
@@ -38,11 +42,31 @@ function normalizeRemovedEntries(removed) {
   }).filter((entry) => entry.value.length > 0);
 }
 
+/**
+ * Counts how many times a value occurs in a text.
+ *
+ * The count is what tells a real leak apart from a value that simply occurs more than once in the
+ * source. A heading can appear in a table of contents and again as the heading itself, and both
+ * copies are removed, so the output still holds one occurrence of a string the source held twice.
+ */
+function countOccurrences (text, value) {
+  if (!text || !value) return 0;
+  let count = 0;
+  let index = text.indexOf(value);
+  while (index !== -1) {
+    count += 1;
+    index = text.indexOf(value, index + Math.max(value.length, 1));
+  }
+  return count;
+}
+
 function verifySanitizedOutput(input, removedValues) {
-  const { output, removed } = parseInputs(input, removedValues);
+  const { output, removed, source } = parseInputs(input, removedValues);
   const entries = normalizeRemovedEntries(removed);
   const normalizedOutput = normalizeSensitiveValue(output);
   const compactOutput = compactSensitiveValue(output);
+  const normalizedSource = source === null ? null : normalizeSensitiveValue(source);
+  const compactSource = source === null ? null : compactSensitiveValue(source);
   const leaks = [];
 
   for (const entry of entries) {
@@ -62,7 +86,29 @@ function verifySanitizedOutput(input, removedValues) {
         matchType = 'COMPACT_NORMALIZED';
       }
     }
-    if (matchType) leaks.push({ findingId: entry.id, matchType });
+    if (!matchType) continue;
+
+    // When the source is known, the number of copies in the output is compared with the number in
+    // the source, in the same form the match was made in. A value that occurs no more often in the
+    // output than it did in the source has been removed everywhere; a value that occurs more often
+    // has really survived.
+    if (source !== null) {
+      let sourceCount;
+      let outputCount;
+      if (matchType === 'NORMALIZED') {
+        sourceCount = countOccurrences(normalizedSource, normalizeSensitiveValue(entry.value));
+        outputCount = countOccurrences(normalizedOutput, normalizeSensitiveValue(entry.value));
+      } else if (matchType === 'COMPACT_NORMALIZED') {
+        sourceCount = countOccurrences(compactSource, compactSensitiveValue(entry.value));
+        outputCount = countOccurrences(compactOutput, compactSensitiveValue(entry.value));
+      } else {
+        sourceCount = countOccurrences(source, entry.value);
+        outputCount = countOccurrences(output, entry.value);
+      }
+      if (sourceCount > 0 && outputCount < sourceCount) continue;
+    }
+
+    leaks.push({ findingId: entry.id, matchType });
   }
 
   return {

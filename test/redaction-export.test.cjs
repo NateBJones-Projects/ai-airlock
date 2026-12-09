@@ -63,6 +63,37 @@ test('a protected term with no label keeps the numbered placeholder', () => {
   assert.match(finding.placeholder, /^\[PROTECTED_TERM_\d+\]$/)
 })
 
+test('a connector-only piece is dropped rather than replaced', () => {
+  const text = 'The rollout covers onboarding, and training for the team.'
+  const job = core.createTextJob({
+    text,
+    protectedTerms: [],
+    semanticSpans: [{ start: 0, end: text.length, category: 'INTERNAL_STRATEGY', severity: 'HIGH', confidence: 0.9, reviewRequired: true, reason: 'test' }]
+  })
+  const values = job.findings.map((finding) => finding.value)
+  assert.ok(!values.includes(', and'), 'a connector fragment must not become its own finding')
+})
+
+test('a value that occurred twice in the source and was removed twice is not a leak', () => {
+  const source = '## PHASE 1 | DISCOVERY\n\n- PHASE 1 | DISCOVERY\n\nbody'
+  const job = core.createTextJob({
+    text: source,
+    protectedTerms: [],
+    semanticSpans: [{ start: 0, end: 19, category: 'INTERNAL_STRATEGY', severity: 'HIGH', confidence: 0.9, reviewRequired: true, reason: 'test' }]
+  })
+  const result = core.applyDecisions(job, { keepIds: [], confirmedReview: true })
+  const removed = result.removedFindings.map((f) => ({ id: f.id, value: f.value }))
+  const withSource = core.verifySanitizedOutput({ output: result.sanitizedText, removed, sourceText: source }, removed)
+  assert.equal(withSource.ok, true, 'both copies were removed, so the value is not a leak')
+})
+
+test('a value that genuinely survives is still a leak', () => {
+  const source = 'secret value here and secret value there'
+  const output = 'secret value here and secret value there'
+  const verification = core.verifySanitizedOutput({ output, removed: [{ id: 'finding_001', value: 'secret value' }], sourceText: source }, [{ id: 'finding_001', value: 'secret value' }])
+  assert.equal(verification.ok, false, 'a value that is still present must fail')
+})
+
 test('a protected term matches across different spacing', () => {
   const text = 'Hosting is $100 /month and the total is $23,900.'
   const job = core.createTextJob({ text, protectedTerms: ['100/month:PRICE', '23,900:PRICE'], semanticSpans: [] })

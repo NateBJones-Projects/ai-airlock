@@ -382,12 +382,16 @@ class JobService {
 
     let verification
     try {
-      verification = this.core.verifySanitizedOutput(verificationText, removedFindingsForVerification)
+      verification = this.core.verifySanitizedOutput(
+        { output: verificationText, removed: removedFindingsForVerification, sourceText: storedJob.coreJob.sourceText },
+        removedFindingsForVerification
+      )
       if (storedJob.sourceKind === 'docx') {
         const independent = await this.core.verifyDocxOutput(
           outputBuffer,
           result.sanitizedText,
-          removedFindingsForVerification
+          removedFindingsForVerification,
+          storedJob.coreJob.sourceText
         )
         verification = {
           ok: verification.ok && independent.ok,

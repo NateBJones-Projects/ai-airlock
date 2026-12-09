@@ -28,9 +28,13 @@ function assignFindings(text, spans) {
       const next = (counters.get(span.category) || 0) + 1;
       counters.set(span.category, next);
       const suffix = String(next).padStart(2, '0');
-      placeholder = span.category === 'CONFIDENTIAL_PASSAGE'
-        ? `[CONFIDENTIAL_PASSAGE_REMOVED_${suffix}]`
-        : `[${span.category}_${suffix}]`;
+      // A protected term with a label reads as that label, so the document stays readable.
+      const label = typeof span.label === 'string' ? span.label.trim() : '';
+      placeholder = label
+        ? `[${label}]`
+        : span.category === 'CONFIDENTIAL_PASSAGE'
+          ? `[CONFIDENTIAL_PASSAGE_REMOVED_${suffix}]`
+          : `[${span.category}_${suffix}]`;
       placeholders.set(normalizedKey, placeholder);
     }
 

@@ -18,6 +18,10 @@ function compactSensitiveValue(value) {
 function createMappedNormalizedView(value, options = {}) {
   const source = String(value);
   const removeWhitespace = options.removeWhitespace === true;
+  // A compact view drops punctuation as well as spacing, so a term can be matched against it the
+  // same way compactSensitiveValue strips a term. The two have to agree, or a term like
+  // "100/month" never matches the document's "100/month".
+  const removePunctuation = options.removePunctuation === true;
   const lowercase = options.lowercase !== false;
   const segmenter = new Intl.Segmenter('en-US', { granularity: 'grapheme' });
   let text = '';
@@ -29,6 +33,9 @@ function createMappedNormalizedView(value, options = {}) {
     const sourceEnd = sourceStart + item.segment.length;
     let piece = item.segment.normalize('NFKC').replace(DEFAULT_IGNORABLE_PATTERN, '');
     if (lowercase) piece = piece.toLocaleLowerCase('en-US');
+    if (removePunctuation) {
+      piece = piece.replace(/[^\p{L}\p{N}]/gu, '');
+    }
     if (removeWhitespace) {
       piece = piece.replace(/\s+/gu, '');
     } else if (/^\s+$/u.test(piece)) {

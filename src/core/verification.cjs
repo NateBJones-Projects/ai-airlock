@@ -47,6 +47,10 @@ function verifySanitizedOutput(input, removedValues) {
 
   for (const entry of entries) {
     let matchType = null;
+    // A value with no word in it (a comma, a full stop, a space) cannot be verified as removed:
+    // the same character appears all over the document, so finding it proves nothing and would
+    // block an otherwise clean export.
+    if (!/[\p{L}\p{N}]/u.test(entry.value)) continue;
     if (output.includes(entry.value)) {
       matchType = 'EXACT';
     } else {

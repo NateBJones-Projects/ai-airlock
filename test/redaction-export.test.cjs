@@ -63,6 +63,21 @@ test('a protected term with no label keeps the numbered placeholder', () => {
   assert.match(finding.placeholder, /^\[PROTECTED_TERM_\d+\]$/)
 })
 
+test('the deterministic pass alone can redact a document without the semantic model', () => {
+  const source = 'Proposal for Isaac VanCuren.\n\nThe total is $23,900 for the MVP build.'
+  const job = core.createTextJob({
+    text: source,
+    protectedTerms: ['Isaac VanCuren:CLIENT', '23,900:PRICE'],
+    semanticSpans: []
+  })
+  const result = core.applyDecisions(job, { keepIds: [], confirmedReview: true })
+  assert.ok(!result.sanitizedText.includes('Isaac VanCuren'), 'the client name must be gone')
+  assert.ok(!result.sanitizedText.includes('23,900'), 'the price must be gone')
+  assert.ok(result.sanitizedText.includes('[CLIENT]'), 'the label must be readable')
+  assert.ok(result.sanitizedText.includes('[PRICE]'), 'the price label must be readable')
+  assert.ok(result.sanitizedText.includes('The total is'), 'the rest of the text must survive')
+})
+
 test('a connector-only piece is dropped rather than replaced', () => {
   const text = 'The rollout covers onboarding, and training for the team.'
   const job = core.createTextJob({

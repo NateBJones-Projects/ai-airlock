@@ -7,7 +7,7 @@
 // sanitized copy plus a removal note. Never writes over the source.
 //
 // Usage:
-//   airlock-sanitize <file> [--out DIR] [--keep ID]... [--terms "a;b;c"]
+//   airlock-sanitize <file> [--out DIR] [--keep ID]... [--terms "a;b;c"] [--no-semantic]
 //
 // A protected term may carry a label: "Isaac VanCuren:CLIENT". The label is the placeholder that
 // stands in for the term in the sanitized copy.
@@ -29,6 +29,10 @@ const outIdx = argv.indexOf('--out')
 const outDir = outIdx >= 0 ? argv[outIdx + 1] : null
 const keepIds = []
 argv.forEach((a, i) => { if (a === '--keep') keepIds.push(argv[i + 1]) })
+// The semantic pass flags whole passages, which on a long document can mean almost every
+// paragraph is replaced by a placeholder. That is safe but not shareable, so the semantic pass can
+// be turned off and the deterministic detectors plus the protected terms do the work.
+const useSemantic = !argv.includes('--no-semantic')
 const termsIdx = argv.indexOf('--terms')
 // Terms are separated by semicolons, not commas: a term may itself contain a comma, as a price
 // does ("23,900"), and splitting on commas broke those terms into two useless fragments.
@@ -37,7 +41,7 @@ const protectedTerms = termsIdx >= 0
   : []
 
 if (!sourceArg) {
-  process.stderr.write('Usage: airlock-sanitize <file> [--out DIR] [--keep ID] [--terms "a;b"]\n')
+  process.stderr.write('Usage: airlock-sanitize <file> [--out DIR] [--keep ID] [--terms "a;b"] [--no-semantic]\n')
   process.exit(1)
 }
 const sourcePath = path.resolve(sourceArg)
@@ -51,7 +55,9 @@ const runtime = new LlamaRuntime({
   modelPath: path.join(ROOT, 'resources/models/gemma-3-1b-it-Q4_K_M.gguf'),
   expectedModelSha256: '8ccc5cd1f1b3602548715ae25a66ed73fd5dc68a210412eea643eb20eb75a135'
 })
-const jobService = new JobService(core, { semanticService: new GemmaSemanticService({ runtime }) })
+const jobService = new JobService(core, {
+  semanticService: useSemantic ? new GemmaSemanticService({ runtime }) : null
+})
 
 function writeExclusive (filePath, data) {
   // 'wx' fails if the path exists — mirrors the desktop app and guarantees

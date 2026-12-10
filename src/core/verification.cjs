@@ -75,6 +75,16 @@ function verifySanitizedOutput(input, removedValues) {
     // the same character appears all over the document, so finding it proves nothing and would
     // block an otherwise clean export.
     if (!/[\p{L}\p{N}]/u.test(entry.value)) continue;
+    // A bare number cannot be verified either, and the reason is the
+    // placeholders. The output carries numbered placeholders like
+    // "[INTERNAL_STRATEGY_03]", so it holds digits the source never had. A
+    // masked schedule number ("Week 3" becomes "Week [TIMELINE]") therefore
+    // leaves a count of "3" in the output that has nothing to do with the
+    // schedule, and the count comparison cannot tell the difference.
+    //
+    // A bare digit is not identifying on its own. What identifies a schedule
+    // entry is the phrase around it, and the phrase is what a reader sees.
+    if (/^\d{1,4}$/u.test(entry.value.trim())) continue;
     if (output.includes(entry.value)) {
       matchType = 'EXACT';
     } else {

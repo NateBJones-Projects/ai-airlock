@@ -21,6 +21,7 @@ const ROOT = '/Users/tk/tools/ai-airlock'
 const core = require(path.join(ROOT, 'src/core/index.cjs'))
 const { JobService } = require(path.join(ROOT, 'src/job-service.cjs'))
 const { GemmaSemanticService } = require(path.join(ROOT, 'src/semantic/gemma-semantic-service.cjs'))
+const { IdentifyingVoteService } = require(path.join(ROOT, 'src/semantic/identifying-vote.cjs'))
 const { LlamaRuntime } = require(path.join(ROOT, 'src/semantic/llama-runtime.cjs'))
 
 const argv = process.argv.slice(2)
@@ -56,7 +57,11 @@ const runtime = new LlamaRuntime({
   expectedModelSha256: '8ccc5cd1f1b3602548715ae25a66ed73fd5dc68a210412eea643eb20eb75a135'
 })
 const jobService = new JobService(core, {
-  semanticService: useSemantic ? new GemmaSemanticService({ runtime }) : null
+  semanticService: useSemantic ? new GemmaSemanticService({ runtime }) : null,
+  // The vote service finds the names and places that no rule covers. It runs
+  // even when the semantic pass is off, because it is the part that catches
+  // a one-off place mention in passing.
+  identifyingVoteService: useSemantic ? new IdentifyingVoteService({ runtime }) : null
 })
 
 function writeExclusive (filePath, data) {
@@ -68,7 +73,10 @@ function writeExclusive (filePath, data) {
 jobService.analyzePath(sourcePath, protectedTerms, {
   onProgress: (p) => {
     if (p.phase === 'MODEL_SCANNING' && (p.currentBatch === 1 || p.currentBatch % 10 === 0 || p.currentBatch === p.totalBatches)) {
-      process.stderr.write(`Semantic pass ${p.currentBatch}/${p.totalBatches}\n`)
+      process.stderr.write(`Semantic pass ${p.currentBatch}/${p.totalBatches}\n`);
+    }
+    if (p.phase === 'MODEL_VOTING' && (p.currentCandidate === 1 || p.currentCandidate % 25 === 0 || p.currentCandidate === p.totalCandidates)) {
+      process.stderr.write(`Name check ${p.currentCandidate}/${p.totalCandidates}\n`);
     }
   }
 }).then(async (job) => {

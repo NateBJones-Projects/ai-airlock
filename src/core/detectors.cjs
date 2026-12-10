@@ -6,6 +6,8 @@ const {
   normalizeSensitiveValue,
   sourceRangeForMappedMatch,
 } = require('./normalization.cjs');
+const { findDeterministicValues } = require('./values.cjs');
+const { splitIntoSensitiveParts } = require('./values.cjs');
 
 const CATEGORY_PRIORITY = Object.freeze({
   PRIVATE_KEY: 100,
@@ -194,10 +196,18 @@ function trimToTerm(text, range, term) {
   if (!wanted) return null;
   let start = range.start;
   let end = range.end;
+  // A character that carries no letters or digits is punctuation or spacing.
+  // It is not part of the term, so it cannot be the character the trim looks
+  // for. Testing it anyway would always succeed, because every string
+  // contains the empty string, and the trim would never move.
+  const belongsToTerm = (character) => {
+    const compact = compactSensitiveValue(character);
+    return compact.length > 0 && wanted.includes(compact);
+  };
   // Pull the start forward to the first character that belongs to the term.
-  while (start < end && !wanted.includes(compactSensitiveValue(text[start]))) start += 1;
+  while (start < end && !belongsToTerm(text[start])) start += 1;
   // Pull the end back to the last character that belongs to the term.
-  while (end > start && !wanted.includes(compactSensitiveValue(text[end - 1]))) end -= 1;
+  while (end > start && !belongsToTerm(text[end - 1])) end -= 1;
   if (end <= start) return null;
   return { start, end };
 }
@@ -234,6 +244,81 @@ function detectProtectedTerms(text, protectedTerms, target, normalizedView) {
       if (trimmed) target.push(makeCandidate(trimmed.start, trimmed.end, 'PROTECTED_TERM', entry.label));
       start = index + Math.max(compactTerm.length, 1);
     }
+  }
+}
+
+
+/**
+ * Finds the values that need no judgement: money, contact details, and place
+ * names from a closed list.
+ *
+ * A state mentioned once in passing is exactly what a local model skips, and
+ * it is exactly what narrows a document down to one region. So the place list
+ * is checked here, deterministically, on every scan.
+ *
+ * A place name that carries a generic noun beside it keeps that noun:
+ * "Marion County" hides "Marion" and leaves "County" in place, so the sentence
+ * still reads.
+ */
+function detectDeterministicValues(text, target, protectedTerms = []) {
+  // A value the caller already protected by name keeps the caller's label and
+  // span. The money detector must not claim it first, or the term the caller
+  // asked for stops appearing in the findings.
+  // The comparison is on the compact form, because a protected term is matched
+  // against the document in its compact form too: "100/month" against
+  // "$100 /month". The dollar sign is punctuation, so it drops out.
+  const explicitlyProtected = new Set(
+    (Array.isArray(protectedTerms) ? protectedTerms : []).map((entry) => {
+      const raw = typeof entry === 'string' ? entry : (entry && entry.value) || '';
+      return compactSensitiveValue(String(raw).split(':')[0].trim());
+    }).filter(Boolean)
+  );
+  for (const value of findDeterministicValues(text)) {
+    if (explicitlyProtected.has(compactSensitiveValue(value.value))) continue;
+    const parts = splitIntoSensitiveParts(value.value);
+    if (!parts.sensitive || parts.sensitive === value.value) {
+      target.push(makeCandidate(value.start, value.end, 'PROTECTED_TERM', value.label));
+      continue;
+    }
+    // The identifying part is inside the value. Locate it exactly.
+    const offset = value.value.indexOf(parts.sensitive);
+    if (offset === -1) {
+      target.push(makeCandidate(value.start, value.end, 'PROTECTED_TERM', value.label));
+      continue;
+    }
+    target.push(makeCandidate(
+      value.start + offset,
+      value.start + offset + parts.sensitive.length,
+      'PROTECTED_TERM',
+      value.label,
+    ));
+  }
+}
+
+/**
+ * Masks a number that belongs to a unit word, keeping the unit.
+ *
+ * The schedule detail is the number. The noun is not sensitive, and hiding it
+ * removes the structure the document needs: "Phase 1: 3 [TIMELINE]" instead of
+ * "Phase 1: [TIMELINE]".
+ */
+function detectUnitNumbers(text, target) {
+  const pattern = /\b\d{1,3}\b(?:\s*[-–]\s*\d{1,3})?/gu;
+  for (const match of text.matchAll(pattern)) {
+    const start = match.index;
+    const end = start + match[0].length;
+    const before = text.slice(Math.max(0, start - 24), start);
+    const after = text.slice(end, end + 24);
+    const unitBefore = before.match(/([A-Za-z]+)\s*$/u)?.[1] || '';
+    const unitAfter = after.match(/^\s*([A-Za-z]+)/u)?.[1] || '';
+    // Only a duration is a schedule detail. "Phase 1" and "Step 2" are section
+    // labels, and hiding their numbers strips the structure without protecting
+    // anything, so they are left alone.
+    const isDuration = (word) => /^(?:week|day|month|year|quarter|sprint|cycle)s?$/iu.test(word);
+    if (!isDuration(unitBefore) && !isDuration(unitAfter)) continue;
+    // A number inside a money value is handled by the money detector.
+    if (/[\d$]\s*$/u.test(before)) continue;
+    target.push(makeCandidate(start, end, 'PROTECTED_TERM', 'TIMELINE'));
   }
 }
 
@@ -411,6 +496,8 @@ function detectSensitiveSpans(text, protectedTerms = [], additionalSpans = []) {
   }
 
   detectProtectedTerms(text, protectedTerms, candidates, normalizedView);
+  detectDeterministicValues(text, candidates, protectedTerms);
+  detectUnitNumbers(text, candidates);
   detectConfidentialPassages(text, candidates);
 
   // Mandatory findings (reviewRequired:false) must never be absorbed into a
@@ -442,6 +529,8 @@ function detectSensitiveSpans(text, protectedTerms = [], additionalSpans = []) {
 }
 
 module.exports = {
+  detectDeterministicValues,
   detectSensitiveSpans,
+  detectUnitNumbers,
   passesLuhn,
 };

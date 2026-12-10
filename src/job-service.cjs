@@ -4,7 +4,8 @@ const crypto = require('node:crypto')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 
-const { normalizeSensitiveValue } = require('./core/normalization.cjs')
+const { normalizeSensitiveValue } = require('./core/normalization.cjs');
+const { usableIdentifications } = require('./semantic/identifying-vote.cjs');
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024
 const MAX_TEXT_CHARACTERS = 2_000_000
@@ -132,6 +133,10 @@ class JobService {
   constructor (core, options = {}) {
     this.core = core
     this.semanticService = options.semanticService || null
+    // The vote service finds the names and places that no rule can enumerate.
+    // It is separate from the semantic service because it asks a different
+    // question and is measured separately.
+    this.identifyingVoteService = options.identifyingVoteService || null
     this.jobs = new Map()
     this.fileTokens = new Map()
     this.now = options.now || (() => Date.now())
@@ -411,7 +416,34 @@ class JobService {
       throw new AirlockError(
         'OUTPUT_VERIFY_FAILED',
         'Removed content reappeared in the rebuilt output. AI Airlock blocked the export and saved no file.'
-      )
+      );
+    }
+
+    // An independent look at the finished output. The check above can only
+    // confirm that what the engine removed is gone. It cannot see what the
+    // engine never noticed, and "Indiana" survived a whole scan because no
+    // rule matched it and the model did not flag it. This pass reads the
+    // output on its own terms: is there still a price, a contact detail, a
+    // place name, or a capitalised word with no generic meaning?
+    let independentScan = { findings: [], warnings: [] };
+    try {
+      independentScan = this.core.scanOutput(verificationText, {
+        sourceText: storedJob.coreJob.sourceText,
+        keptValues: (Array.isArray(result.keptFindings) ? result.keptFindings : [])
+          .map((finding) => finding.value),
+      });
+    } catch {
+      throw new AirlockError(
+        'OUTPUT_VERIFY_FAILED',
+        'Final verification could not be completed. No file was saved. Start a new scan before trying again.'
+      );
+    }
+    if (independentScan.findings.length > 0) {
+      const first = independentScan.findings[0];
+      throw new AirlockError(
+        'OUTPUT_VERIFY_FAILED',
+        `AI Airlock found ${independentScan.findings.length} item(s) in the sanitized copy that still identify someone or something, starting with "${String(first.value).slice(0, 40)}". The export was blocked and no file was saved.`
+      );
     }
 
     result.status = 'SANITIZED'
@@ -538,7 +570,25 @@ class JobService {
       }
     }
 
-    const completeCoverage = semanticResult.metadata
+    // The vote service asks the local model about each candidate string on its
+    // own. It is the only part of the scan that can find a name or a place
+    // that no rule and no list would cover.
+    let voteResult = { votes: [], metadata: null }
+    if (this.identifyingVoteService) {
+      try {
+        const candidates = this.core.findModelCandidates(text);
+        voteResult = await this.identifyingVoteService.vote(candidates, { onProgress });
+      } catch (error) {
+        throw new AirlockError(
+          typeof error?.code === 'string' ? error.code : 'LOCAL_MODEL_FAILED',
+          typeof error?.safeMessage === 'string'
+            ? error.safeMessage
+            : 'The local model could not finish checking every name. Nothing was saved. Try the scan again.'
+        );
+      }
+    }
+
+    const completeCoverage = semanticResult.metadata || voteResult.metadata
       ? {
           ...coverage,
           inspected: [...new Set([...(coverage.inspected || []), 'SEMANTIC_CONTENT'])]
@@ -547,7 +597,13 @@ class JobService {
     const coreJob = this.core.createTextJob({
       text,
       protectedTerms: validateProtectedTerms(protectedTerms),
-      semanticSpans: semanticResult.spans
+      semanticSpans: semanticResult.spans,
+      // The model's vote is narrowed before it is used. It voted identifying
+      // for 140 of 169 candidates on a real proposal, including "At", "In",
+      // "By" and "Hold". Acting on all of them would replace a word inside
+      // every sentence, and a one-letter value would then be found elsewhere
+      // in the text and fail the leak check.
+      identifiedValues: usableIdentifications(voteResult.votes)
     })
     coreJob.sourceKind = sourceKind === 'docx' ? 'DOCX' : 'TEXT'
     coreJob.coverage = completeCoverage

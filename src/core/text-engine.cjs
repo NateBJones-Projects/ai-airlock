@@ -87,9 +87,18 @@ function createTextJob(input) {
   }
 
   const sourceText = input.text;
+  // The values the local model identified. They are treated as protected terms,
+  // so they are replaced at every occurrence and the leak check covers them.
+  const identified = (Array.isArray(input.identifiedValues) ? input.identifiedValues : [])
+    .filter((value) => typeof value === 'string' && value.trim().length >= 2)
+    .map((value) => value.trim());
+  const combinedTerms = [
+    ...(input.protectedTerms || []),
+    ...identified.map((value) => `${value}:IDENTIFIED`),
+  ];
   const spans = detectSensitiveSpans(
     sourceText,
-    input.protectedTerms || [],
+    combinedTerms,
     Array.isArray(input.semanticSpans) ? input.semanticSpans : [],
   );
   const findings = assignFindings(sourceText, spans);

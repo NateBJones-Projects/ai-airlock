@@ -129,6 +129,45 @@ test('the independent pass allows a value the user deliberately kept', () => {
   assert.deepEqual(scan.findings, [], 'a kept value must not be blocked');
 });
 
+test('a name written in capitals is found, not treated as an acronym', () => {
+  // "KARA HULL" and "TRINITY COMMUNICATIONS" are names in capitals. Only a
+  // single all-caps word is an acronym, and the two are told apart by shape.
+  const text = '> — KARA HULL, TRINITY COMMUNICATIONS';
+  const candidates = findModelCandidates(text);
+  assert.ok(candidates.some((candidate) => candidate.value === 'KARA HULL'));
+  assert.ok(candidates.some((candidate) => candidate.value === 'TRINITY COMMUNICATIONS'));
+});
+
+test('a single all-caps word stays an acronym and is not offered to the model', () => {
+  const text = 'The MVP is built on GIS and delivered as a SaaS app.';
+  const candidates = findModelCandidates(text);
+  assert.ok(!candidates.some((candidate) => candidate.value === 'MVP'));
+  assert.ok(!candidates.some((candidate) => candidate.value === 'GIS'));
+  assert.ok(!candidates.some((candidate) => candidate.value === 'SaaS'));
+});
+
+test('a lower-case phrase that names a set of places is found', () => {
+  // "donut counties" is written in lower case, so it never becomes a
+  // capitalised candidate, and it narrows the region as much as a state name.
+  const text = 'The MVP serves Marion County and its surrounding donut counties.';
+  const job = core.createTextJob({ text, protectedTerms: [], semanticSpans: [] });
+  assert.ok(!job.sanitizedPreview.includes('donut'), 'the descriptor must not survive');
+  assert.ok(job.sanitizedPreview.includes('counties'), 'the noun must survive');
+});
+
+test('a place is replaced at every place it appears', () => {
+  // The document says "donut counties" five times. Matching it once and
+  // leaving the other four is a leak.
+  const text = [
+    'It serves Marion County and its surrounding donut counties.',
+    'It serves Marion County and its surrounding donut counties.',
+    'It serves Marion County and its surrounding donut counties.',
+  ].join('\n');
+  const job = core.createTextJob({ text, protectedTerms: [], semanticSpans: [] });
+  assert.ok(!job.sanitizedPreview.includes('donut'), 'every occurrence must go');
+  assert.ok(!job.sanitizedPreview.includes('Marion'), 'every occurrence must go');
+});
+
 test('the independent pass reports a searchable quote as a warning, not a leak', () => {
   const scan = scanOutput('> "A genuine team, eager to take charge."');
   assert.deepEqual(scan.findings, [], 'a quote is not a leak');

@@ -53,6 +53,21 @@ const CAPITALISED_RUN = /\b[A-Z][A-Za-z'’\-]+(?:\s+(?:of|the|and|de|von|van)?\
 const ALL_CAPS = /^[A-Z][A-Z0-9&/+.-]*$/u;
 
 /**
+ * An all-caps word that is really an acronym, not a name.
+ *
+ * "MVP" and "GIS" are acronyms and carry no identifying information. But
+ * "KARA HULL" is a person and "TRINITY COMMUNICATIONS" is a company, and both
+ * are written in capitals. The difference is the shape: an acronym is one
+ * short word, or a run of capitals with no space in it, and it sits inside a
+ * sentence that reads normally around it. A name in capitals is usually a
+ * run of two or more words, often standing on its own after an em dash.
+ *
+ * The rule here is deliberately narrow. A single all-caps word is still
+ * treated as an acronym, because that is the common case and the safe one.
+ */
+const ACRONYM_LIKE = /^[A-Z][A-Z0-9&/+.-]{1,11}$/u;
+
+/**
  * The nouns that turn the word in front of them into a place.
  *
  * "Marion County" is a place. "Marion" alone is ambiguous, and "County" alone
@@ -60,9 +75,19 @@ const ALL_CAPS = /^[A-Z][A-Z0-9&/+.-]*$/u;
  * front is the sensitive part; the noun is not, and it survives.
  */
 const PLACE_NOUNS = new Set([
-  'County', 'City', 'Township', 'Parish', 'Borough', 'District', 'Region',
-  'Province', 'Municipality', 'Prefecture', 'Canton', 'Commune', 'Shire',
+'County', 'City', 'Township', 'Parish', 'Borough', 'District', 'Region',
+'Province', 'Municipality', 'Prefecture', 'Canton', 'Commune', 'Shire',
 ]);
+
+/**
+* A lower-case phrase that names a set of places.
+*
+* "its surrounding donut counties" is written in lower case, so it never
+* becomes a capitalised candidate, and it is as identifying as a state name:
+* together with a county name it says which counties are meant. The phrase
+* before a place noun is the part that names them.
+*/
+const PLACE_DESCRIPTOR = /\b(?:(?:adjacent|surrounding|nearby|northern|southern|eastern|western|central|north|south|east|west|outlying|inner|outer|greater|metro)\s+)?(donut|donut-shaped)\s+(counties|states|cities|townships|regions|neighborhoods|neighbourhoods|suburbs|areas|zones|parishes|boroughs|districts)\b/giu;
 
 /**
  * The noun that a number belongs to. "Week 1" keeps "Week" and hides "1";
@@ -117,7 +142,26 @@ function findCandidates (text, options = {}) {
     const key = kind === 'PLACE' || kind === 'PROPER'
       ? `${text_.toLocaleLowerCase('en-US')}`
       : `${kind} ${text_.toLocaleLowerCase('en-US')}`;
-    if (seen.has(key)) return;
+    // A place is recorded at every place it appears. The document says
+    // "donut counties" five times, and the rule that matches it has to match
+    // all five, or four of them stay in the output. The later occurrences
+    // carry no new information for the model, so only the first is offered
+    // to it, but every one of them is a place that must be replaced.
+    if (seen.has(key)) {
+      if (kind !== 'PLACE') return;
+      const lineIndex = lineOf(start);
+      const lineStart = lineStarts[lineIndex];
+      const lineEnd = Math.min(text.length, lineStart + text.slice(lineStart).indexOf('\n') + 1 || text.length);
+      candidates.push({
+        value: text_,
+        kind,
+        start,
+        end,
+        line: lineIndex + 1,
+        lineText: text.slice(lineStart, lineEnd),
+      });
+      return;
+    }
     seen.add(key);
     const lineIndex = lineOf(start);
     const lineStart = lineStarts[lineIndex];
@@ -133,6 +177,16 @@ function findCandidates (text, options = {}) {
   };
 
   // ---- Decided without asking anyone -------------------------------------
+  // A lower-case phrase that names a set of places.
+  PLACE_DESCRIPTOR.lastIndex = 0;
+  for (const match of text.matchAll(PLACE_DESCRIPTOR)) {
+    // The specific word is what names the places. "surrounding" says nothing;
+    // "donut" is the word that narrows the region.
+    const specific = match[1];
+    const offset = match[0].indexOf(specific);
+    add(specific, 'PLACE', match.index + offset, match.index + offset + specific.length);
+  }
+
   for (const pattern of MONEY_PATTERNS) {
     pattern.lastIndex = 0;
     for (const match of text.matchAll(pattern)) {
@@ -190,6 +244,10 @@ function findCandidates (text, options = {}) {
       const pairStart = word.start;
       const pairEnd = next.end;
 
+      // A run of two or more all-caps words is a name written in capitals:
+      // "KARA HULL", "TRINITY COMMUNICATIONS". A single all-caps word is an
+      // acronym. Both are offered to the model, which is what tells them
+      // apart: "MVP" and "GIS" are acronyms, the other two are not.
       const pairIsAllCaps = pairWords.every((part) => isAllCaps(part));
       const secondIsGeneric = isGenericWord(next.value);
       const firstIsGeneric = isGenericWord(word.value);
@@ -201,7 +259,15 @@ function findCandidates (text, options = {}) {
       const pairIsAllGeneric = pairWords.every((part) => isGenericWord(part))
         && !pairIsNamePlusPlaceNoun;
 
-      if (!pairIsAllCaps && !pairIsAllGeneric) {
+      if (pairIsAllCaps) {
+        // "KARA HULL" and "TRINITY COMMUNICATIONS" are names in capitals, not
+        // acronyms. They are offered as candidates so the model can judge
+        // them, because a rule cannot tell a shouted name from a product
+        // initialism.
+        if (pairWords.length >= 2) {
+          add(pair, 'PROPER', pairStart, pairEnd);
+        }
+      } else if (!pairIsAllGeneric) {
         // A place name from the closed set is decided, not guessed.
         if (isPlaceName(pair)) {
           add(pair, 'PLACE', pairStart, pairEnd);

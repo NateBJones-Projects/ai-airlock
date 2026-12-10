@@ -17,6 +17,7 @@ const core = require('./core/index.cjs')
 const { AirlockError, JobService } = require('./job-service.cjs')
 const { safeRendererPath } = require('./renderer-path.cjs')
 const { GemmaSemanticService } = require('./semantic/gemma-semantic-service.cjs')
+const { IdentifyingVoteService } = require('./semantic/identifying-vote.cjs')
 const { LlamaRuntime } = require('./semantic/llama-runtime.cjs')
 
 const APP_ORIGIN = 'airlock://app'
@@ -59,7 +60,16 @@ const semanticRuntime = new LlamaRuntime({
   expectedModelSha256: MODEL_SHA256
 })
 const semanticService = new GemmaSemanticService({ runtime: semanticRuntime })
-const jobService = new JobService(core, { semanticService })
+// The vote service gets its own runtime. It runs after the semantic pass, and
+// each service stops the runtime when it finishes, so sharing one would kill
+// the model between the two passes.
+const voteRuntime = new LlamaRuntime({
+  serverPath: bundledResourcePath('runtime', runtimePlatform, 'llama-server'),
+  modelPath: bundledResourcePath('models', MODEL_FILENAME),
+  expectedModelSha256: MODEL_SHA256
+})
+const identifyingVoteService = new IdentifyingVoteService({ runtime: voteRuntime })
+const jobService = new JobService(core, { semanticService, identifyingVoteService })
 
 function configureSession (airlockSession) {
   airlockSession.protocol.handle('airlock', (request) => {
@@ -429,5 +439,8 @@ app.on('before-quit', (event) => {
   if (shutdownStarted) return
   shutdownStarted = true
   event.preventDefault()
-  semanticService.stop().finally(() => app.quit())
+  Promise.all([
+    semanticService.stop(),
+    identifyingVoteService.stop(),
+  ]).finally(() => app.quit())
 })

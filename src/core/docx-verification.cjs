@@ -70,7 +70,7 @@ function extractGeneratedDocumentText(xml) {
   return paragraphs.join('\n');
 }
 
-async function verifyDocxOutput(input, expectedText, removedFindings) {
+async function verifyDocxOutput(input, expectedText, removedFindings, sourceText) {
   if (!Buffer.isBuffer(input) && !(input instanceof Uint8Array)) {
     throw new TypeError('DOCX verification requires a buffer.');
   }
@@ -120,8 +120,17 @@ async function verifyDocxOutput(input, expectedText, removedFindings) {
     return { ok: false, status: 'FAILED', checkedValues: 0, leaks: [], structural: false };
   }
 
-  const textCheck = verifySanitizedOutput(independentlyExtracted, removedFindings);
-  const packageCheck = verifySanitizedOutput(decodedParts.join('\n'), removedFindings);
+  // The source is passed on when it is known, so a value that occurred more than once in the
+  // source is judged on the number of copies rather than on a single match.
+  const source = typeof sourceText === 'string' ? sourceText : null;
+  const textCheck = verifySanitizedOutput(
+    source === null ? independentlyExtracted : { output: independentlyExtracted, removed: removedFindings, sourceText: source },
+    removedFindings
+  );
+  const packageCheck = verifySanitizedOutput(
+    source === null ? decodedParts.join('\n') : { output: decodedParts.join('\n'), removed: removedFindings, sourceText: source },
+    removedFindings
+  );
   const leaks = [...textCheck.leaks, ...packageCheck.leaks]
     .filter((leak, index, all) => all.findIndex((candidate) => (
       candidate.findingId === leak.findingId && candidate.matchType === leak.matchType

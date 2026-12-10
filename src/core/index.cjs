@@ -9,6 +9,8 @@ const {
   rebuildDocx,
 } = require('./docx.cjs');
 const { verifyDocxOutput } = require('./docx-verification.cjs');
+const { findModelCandidates, findDeterministicValues } = require('./values.cjs');
+const { scanOutput } = require('./verify-pass.cjs');
 
 module.exports = {
   applyDecisions,
@@ -20,4 +22,7 @@ module.exports = {
   rebuildDocx,
   verifyDocxOutput,
   verifySanitizedOutput,
+  findDeterministicValues,
+  findModelCandidates,
+  scanOutput,
 };

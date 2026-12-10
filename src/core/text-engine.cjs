@@ -28,9 +28,13 @@ function assignFindings(text, spans) {
       const next = (counters.get(span.category) || 0) + 1;
       counters.set(span.category, next);
       const suffix = String(next).padStart(2, '0');
-      placeholder = span.category === 'CONFIDENTIAL_PASSAGE'
-        ? `[CONFIDENTIAL_PASSAGE_REMOVED_${suffix}]`
-        : `[${span.category}_${suffix}]`;
+      // A protected term with a label reads as that label, so the document stays readable.
+      const label = typeof span.label === 'string' ? span.label.trim() : '';
+      placeholder = label
+        ? `[${label}]`
+        : span.category === 'CONFIDENTIAL_PASSAGE'
+          ? `[CONFIDENTIAL_PASSAGE_REMOVED_${suffix}]`
+          : `[${span.category}_${suffix}]`;
       placeholders.set(normalizedKey, placeholder);
     }
 
@@ -83,9 +87,18 @@ function createTextJob(input) {
   }
 
   const sourceText = input.text;
+  // The values the local model identified. They are treated as protected terms,
+  // so they are replaced at every occurrence and the leak check covers them.
+  const identified = (Array.isArray(input.identifiedValues) ? input.identifiedValues : [])
+    .filter((value) => typeof value === 'string' && value.trim().length >= 2)
+    .map((value) => value.trim());
+  const combinedTerms = [
+    ...(input.protectedTerms || []),
+    ...identified.map((value) => `${value}:IDENTIFIED`),
+  ];
   const spans = detectSensitiveSpans(
     sourceText,
-    input.protectedTerms || [],
+    combinedTerms,
     Array.isArray(input.semanticSpans) ? input.semanticSpans : [],
   );
   const findings = assignFindings(sourceText, spans);
